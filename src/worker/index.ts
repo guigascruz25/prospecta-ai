@@ -7,7 +7,7 @@ import { sqlite } from '../db';
 import { setting, setSetting, exception, pause, event } from '../features/crm';
 import { tick, recoverJobs, optimize } from './engine';
 import { pollInstagramInbox } from '../integrations/instagram-polling';
-import { captureEnabled, queueVerifiedProspects, recoverCapture, runCapture } from '../features/discovery';
+import { captureEnabled, queueVerifiedProspects, recoverCapture, runCapture, captureDue } from '../features/discovery';
 import { inOperatingHours } from '../lib/domain';
 import { scheduleUnansweredLeads } from '../features/follow-ups';
 
@@ -52,12 +52,14 @@ async function main() {
       }
       if(env.APP_MODE==='live' && setting('paused')==='false' && captureEnabled() && readiness().openai && inOperatingHours(new Date(),env.OPERATING_HOURS,env.OPERATING_TIMEZONE)) {
         queueVerifiedProspects();
-        if(!captureTask && (setting('capture_requested')==='true' || !setting('capture_next_at') || Date.parse(setting('capture_next_at'))<=Date.now())) {
-          captureTask=runCapture().then(()=>{}).catch(()=>{
-            setSetting('capture_next_at',new Date(Date.now()+env.CAPTURE_INTERVAL_HOURS*3600000).toISOString());
-            event(null,'capture_failed','Não foi possível iniciar a captação. Confira a configuração.');
-          }).finally(()=>{captureTask=undefined;});
-        }
+      }
+      const due=captureTask?null:captureDue();
+      if(due) {
+        captureTask=runCapture({allowPaused:due==='manual' && setting('paused')!=='false'}).then(()=>{}).catch(()=>{
+          setSetting('capture_requested','false');
+          setSetting('capture_next_at',new Date(Date.now()+env.CAPTURE_INTERVAL_HOURS*3600000).toISOString());
+          event(null,'capture_failed','Não foi possível iniciar a captação. Confira a configuração.');
+        }).finally(()=>{captureTask=undefined;});
       }
       if(setting('paused')==='false') scheduleUnansweredLeads();
       await tick();

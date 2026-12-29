@@ -510,3 +510,19 @@ test('addresses can be placed in any configured Brazilian city, never in a names
   assert.equal(locationFromResult(result('Bahia',-12.9,-38.5),'Rua Santos Dumont, 10','Uberlândia','minas gerais'),null);
   assert.equal(locationFromResult(result('Minas Gerais',48.8,2.3),'Rua Santos Dumont, 10','Uberlândia','minas gerais'),null);
 });
+test('the search button works while prospecting is paused and never queues a message',async()=>{
+  const {captureDue,runCapture}=await import('../src/features/discovery');
+  const previous={...env};Object.assign(env,{APP_MODE:'live',ALLOW_LIVE_SENDS:true,OPERATING_HOURS:'09:00-20:00',OPERATING_TIMEZONE:'America/Sao_Paulo'});
+  const noon=new Date('2026-12-29T15:00:00Z'),night=new Date('2026-12-30T03:00:00Z');
+  try {
+    crm.setSetting('paused','true');crm.setSetting('capture_enabled','true');crm.setSetting('capture_auto_contact','true');crm.setSetting('capture_requested','false');crm.setSetting('capture_next_at','');
+    assert.equal(captureDue(noon),null);
+    crm.setSetting('capture_requested','true');
+    assert.equal(captureDue(noon),'manual');assert.equal(captureDue(night),'manual');
+    const result=await runCapture({allowPaused:true,search:async()=>({candidates:[],sources:[],cost:0}) as never});
+    assert.equal(result?.queued,0);assert.equal(crm.setting('capture_requested'),'false');
+    assert.equal((sqlite.prepare('SELECT COUNT(*) AS total FROM jobs').get() as {total:number}).total,0);
+    crm.setSetting('paused','false');crm.setSetting('capture_next_at','');
+    assert.equal(captureDue(noon),'automatic');assert.equal(captureDue(night),null);
+  } finally {Object.assign(env,previous);for(const key of ['capture_enabled','capture_auto_contact','capture_requested'])crm.setSetting(key,'false');crm.setSetting('capture_next_at','');}
+});

@@ -71,7 +71,7 @@ export async function POST(request: Request) {
         event(null,'capture_settings_updated',`Busca automática ${value.enabled?'ativada':'pausada'}; abordagem automática ${value.autoContact?'ativada':'desativada'}.`);break;
       case 'captureNow':
         if(env.APP_MODE!=='live' || !readiness().openai) throw new Error('Configure OpenAI e modo real antes de captar.');
-        setSetting('capture_requested','true');setSetting('capture_enabled','true');break;
+        setSetting('capture_requested','true');break;
       case 'followUpSettings':
         setSetting('follow_up_enabled',String(value.enabled));event(null,'follow_up_settings_updated',`Sequência de três retornos ${value.enabled?'ativada':'pausada'} pelo operador.`);break;
       case 'verifyCompany':await verifyDiscoveredLead(value.id);queueVerifiedProspects();break;

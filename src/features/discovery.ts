@@ -100,6 +100,13 @@ export function queueVerifiedProspects() {
   }
   return queued;
 }
+// A busca pedida no botão roda mesmo com a prospecção pausada ou fora do horário: ela só pesquisa, nunca envia.
+export function captureDue(at=new Date()):'manual'|'automatic'|null {
+  if(env.APP_MODE!=='live' || !readiness().openai) return null;
+  if(setting('capture_requested')==='true') return 'manual';
+  if(setting('paused')!=='false' || !captureEnabled() || !inOperatingHours(at,env.OPERATING_HOURS,env.OPERATING_TIMEZONE)) return null;
+  return !setting('capture_next_at') || Date.parse(setting('capture_next_at'))<=at.getTime()?'automatic':null;
+}
 export async function runCapture(options:{search?:typeof searchBusinesses;inspect?:typeof inspectBusinessProfile;allowPaused?:boolean}={}) {
   if(env.APP_MODE!=='live' || !readiness().openai) throw new Error('A captação requer modo real e OpenAI configurada.');
   if(!options.allowPaused && setting('paused')!=='false') return null;
