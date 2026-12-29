@@ -6,7 +6,7 @@ ABERTURA
 Nesta aula vamos separar a marca Prospecta AI da empresa e da solução que o parceiro vende.
 
 GRAVAÇÃO DE TELA
-1. Abra Meu negócio: Prospecta AI é a ferramenta; Nome da solução vendida é a oferta do parceiro.
+1. Abra Configurar, passos 1 e 2 (os campos completos ficam em Mais opções, Meu negócio): Prospecta AI é a ferramenta; Nome da solução vendida é a oferta do parceiro.
 2. Preencha responsável, empresa, cidade, público, problema resolvido e link de atendimento.
 3. Separe fatos comprovados de promessas que ainda não podem ser usadas.
 4. Defina o que qualifica um lead e se a apresentação será online, presencial ou ambos.

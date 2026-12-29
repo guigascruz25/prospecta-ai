@@ -73,9 +73,10 @@ export const envSchema = z.object({
 });
 export const env = envSchema.parse(process.env);
 export const integrationKeys = ['OPENAI_API_KEY','OPENAI_MODEL','OPENAI_MODEL_FAST','OPENAI_MONTHLY_BUDGET_USD','OPENAI_INPUT_USD_PER_MILLION','OPENAI_OUTPUT_USD_PER_MILLION','OPENAI_WEB_SEARCH_USD_PER_CALL','CHROME_CDP_URL','INSTAGRAM_APP_SECRET','INSTAGRAM_PAGE_ACCESS_TOKEN','INSTAGRAM_WEBHOOK_VERIFY_TOKEN','INSTAGRAM_BUSINESS_ACCOUNT_ID','INSTAGRAM_GRAPH_VERSION','INSTAGRAM_SCOPED_ACCOUNT_ID','INSTAGRAM_INBOUND_MODE','INSTAGRAM_POLL_INTERVAL_SECONDS','OUTBOUND_WEBHOOK_URL','OUTBOUND_WEBHOOK_LABEL','OUTBOUND_WEBHOOK_HEADER_NAME','OUTBOUND_WEBHOOK_HEADER_VALUE','OUTBOUND_WEBHOOK_ENABLED','OUTBOUND_WEBHOOK_AUTO_EXPORT','OUTBOUND_WEBHOOK_RESEARCH_ONLY_CONFIRMED'] as const;
+export const operationKeys = ['APP_MODE','ALLOW_LIVE_SENDS'] as const;
 export function reloadIntegrationEnv() {
   const disk=parseEnv(readFileSync(join(process.cwd(),'.env')));
-  const next=envSchema.parse({...env,...Object.fromEntries(integrationKeys.filter(key=>disk[key]!==undefined).map(key=>[key,disk[key]]))});
+  const next=envSchema.parse({...env,...Object.fromEntries([...integrationKeys,...operationKeys].filter(key=>disk[key]!==undefined).map(key=>[key,disk[key]]))});
   Object.assign(env,next);
 }
 if (env.MAX_SECONDS_BETWEEN_DMS < env.MIN_SECONDS_BETWEEN_DMS) throw new Error('Intervalo máximo inferior ao mínimo.');

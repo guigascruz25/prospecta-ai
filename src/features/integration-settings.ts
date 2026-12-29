@@ -53,12 +53,23 @@ export function saveIntegrationSettings(section:IntegrationSection,values:Record
   if(candidate.OUTBOUND_WEBHOOK_ENABLED==='true'&&!candidate.OUTBOUND_WEBHOOK_URL)throw new Error('Informe a URL antes de habilitar o webhook.');
   if(candidate.OUTBOUND_WEBHOOK_AUTO_EXPORT==='true'&&candidate.OUTBOUND_WEBHOOK_ENABLED!=='true')throw new Error('Habilite o webhook antes de ativar o envio automático.');
   if(candidate.OUTBOUND_WEBHOOK_ENABLED==='true'&&candidate.OUTBOUND_WEBHOOK_RESEARCH_ONLY_CONFIRMED!=='true')throw new Error('Confirme a configuração de cadastro de dados no destino antes de habilitar o webhook.');
+  writeEnvironment(filename,previous,changes);
+  if(root===process.cwd())reloadIntegrationEnv();
+  return {ok:true};
+}
+function writeEnvironment(filename:string,previous:string,changes:Record<string,string>) {
   const seen=new Set<string>();
   const lines=previous.split(/\r?\n/).map(line=>{const match=line.match(/^\s*([A-Z_]+)\s*=/);if(!match||changes[match[1]]===undefined)return line;const key=match[1];if(seen.has(key))return '';seen.add(key);return `${key}=${JSON.stringify(changes[key])}`;});
   for(const [key,value] of Object.entries(changes))if(!seen.has(key))lines.push(`${key}=${JSON.stringify(value)}`);
   const temp=filename+`.${randomUUID()}.tmp`;
   try {writeFileSync(temp,lines.join('\n').replace(/\n+$/,'')+'\n',{mode:0o600,flag:'wx'});renameSync(temp,filename);} finally {if(existsSync(temp))unlinkSync(temp);}
+}
+// Only the operator's explicit confirmation in the panel reaches this function.
+// It never touches daily limits, intervals, opt-outs or the queue state.
+export function saveOperationMode(live:boolean,root=process.cwd()) {
+  const filename=path.join(root,'.env');
+  const previous=existsSync(filename)?readFileSync(filename,'utf8'):'';
+  writeEnvironment(filename,previous,{APP_MODE:live?'live':'simulation',ALLOW_LIVE_SENDS:String(live)});
   if(root===process.cwd())reloadIntegrationEnv();
-  return {ok:true};
 }
 export const integrationSaveSchema=z.object({section:z.enum(['openai','instagram','chrome','webhook']),values:z.record(z.string(),z.unknown()),clearSecrets:z.array(z.string()).max(6).default([])});

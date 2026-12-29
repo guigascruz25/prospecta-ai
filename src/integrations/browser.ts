@@ -3,10 +3,19 @@ import { mkdirSync, writeFileSync } from 'node:fs';
 import { env, getBusiness } from '../lib/config';
 import { normalizeText } from '../lib/domain';
 
-export function profileEvidence(body: string, city: string) {
+// Word beginnings, so "barbearias" and "barbearia" both count.
+const businessWords=/\b(?:loj(?:a|as|inha|ao)\b|clinic|imobiliari|concessionari|moveis|academi|oficin|estetic|odonto|dentist|supermercado|mercad|restaurant|lanchonet|pizzari|hamburgueri|padari|confeitari|cafeteri|buffet|materiais|roupas|moda\b|boutique|construc|construtor|atacad|varej|farmaci|laboratori|pet ?shop|veterinari|auto ?pecas|guinch|socorro|mecanic|automotiv|empresa\b|barbear|salao|saloes|beleza|cabelei|manicure|advoca|advog|contab|contador|arquitet|engenhari|escola|curso|autoescola|hotel|pousada|floricultur|papelari|otica|joalheri|grafica|fotograf|estudio|studio|consultori|consultorio|fisioterap|psicolog|nutricion|medic(?:o|a|os|as|ina)\b|seguros|corretor|transportador|distribuidor|assistencia tecnica|energia solar)/;
+const genericWords=new Set(['para','como','mais','todo','toda','todos','todas','pela','pelo','pelos','pelas','com','que','sem','local','locais','regiao','cidade','cidades','bairro','centro','brasil','negocio','negocios','pequeno','pequena','pequenos','pequenas','medio','media','medios','medias','grande','grandes','dono','donos','dona','donas','pessoa','pessoas','cliente','clientes','publico','instagram','whatsapp','servico','servicos','produto','produtos','venda','vendas','quem','geral','outros','outras','casa']);
+export function audienceWords(audience:string[],city:string) {
+  const place=new Set(normalizeText(city).split(/[^a-z0-9]+/));
+  return [...new Set(audience.flatMap(value=>normalizeText(value).split(/[^a-z0-9]+/)).filter(word=>word.length>=4&&!genericWords.has(word)&&!place.has(word)).map(word=>word.replace(/(?:oes|aes)$/,'ao').replace(/s$/,'')).filter(word=>word.length>=4))];
+}
+export function profileEvidence(body: string, city: string, audience:string[]=[]) {
   const text=normalizeText(body);
-  const local=text.includes(normalizeText(city));
-  const business=/\b(loja|clinica|imobiliaria|concessionaria|moveis|academia|oficina|estetica|odontologia|supermercado|restaurante|materiais|roupas|construcao|atacado|varejo|farmacia|laboratorio|pet shop|autopecas|auto pecas|guincho|socorro|mecanica|automotivo|automotivos|empresa)\b/.test(text);
+  const place=normalizeText(city);
+  const local=Boolean(place)&&text.includes(place);
+  const words=text.split(/[^a-z0-9]+/).map(word=>word.replace(/(?:oes|aes)$/,'ao'));
+  const business=businessWords.test(text)||audienceWords(audience,city).some(own=>words.some(word=>word.startsWith(own)));
   return {local,business,verified:local&&business};
 }
 async function assertBrowserOwner(page: Page) {
@@ -17,7 +26,7 @@ async function assertBrowserOwner(page: Page) {
   if(!href || new URL(href,'https://www.instagram.com').pathname!==`/${owner}/`) throw new Error('A conta do Chrome não corresponde ao Instagram configurado.');
   return owner;
 }
-export async function inspectBusinessProfile(handle: string, city: string) {
+export async function inspectBusinessProfile(handle: string, city: string, audience:string[]=[]) {
   if(!/^[a-z0-9._]{1,30}$/.test(handle)) throw new Error('Perfil inválido.');
   const endpoint=new URL(env.CHROME_CDP_URL);
   if(!['localhost','127.0.0.1','[::1]'].includes(endpoint.hostname)) throw new Error('CDP deve estar em localhost.');
@@ -31,7 +40,7 @@ export async function inspectBusinessProfile(handle: string, city: string) {
     await page.getByRole('heading',{name:handle,exact:true}).first().waitFor({state:'visible',timeout:15000});
     const body=await page.locator('body').innerText();
     if(/action blocked|try again later|ação bloqueada|tente novamente mais tarde|suspended|suspensa/i.test(body)) throw new Error('Restrição do Instagram detectada.');
-    const evidence=profileEvidence(body,city);
+    const evidence=profileEvidence(body,city,audience);
     const address=body.match(/\b(?:Rua|Avenida|Av\.|Praça|Travessa|Rodovia)\s+[^\n]{3,160}/i)?.[0] || '';
     return {...evidence,address,note:evidence.verified?'Cidade e atividade comercial encontradas no perfil público.':'Localização ou atividade comercial não confirmada no perfil; revisão necessária.'};
   } finally {await page?.close();await browser.close();}

@@ -1,4 +1,4 @@
-PROSPECTA AI — EDIÇÃO PARCEIROS 1.2.2
+PROSPECTA AI — EDIÇÃO PARCEIROS 1.4.0
 
 COMECE AQUI
 1. Baixe o ZIP da Release e extraia a pasta Prospecta-AI. Não execute dentro do ZIP.
@@ -76,3 +76,8 @@ Para enviar dados ao Vendus ou a outra plataforma, configure um receptor HTTPS p
 A opção automática vale apenas para novas empresas encontradas pela captação depois de habilitada e respeita a pausa da fila. O JSON contém contexto/fontes disponíveis; dados desconhecidos ficam vazios e não há faturamento inferido. Uma tentativa rejeitada ou incerta não é repetida automaticamente. Recebimento de mensagens do Instagram via webhook Meta continua independente desta saída para CRMs.
 
 Na versão 1.3.1, clique no cartão da integração para abrir os campos; somente um cartão fica aberto por vez. Custos, autenticação adicional, testes e histórico têm áreas expansíveis. Em OpenAI, escolha pela lista ou use a recomendação para preencher os modelos e os preços de referência; as configurações existentes só são substituídas ao salvar. A pesquisa usa o modelo de pesquisa, e as conversas usam o modelo de respostas. A disponibilidade depende da sua conta OpenAI e não é validada pelo preenchimento do formulário.
+
+CONFIGURAÇÃO EM SEIS PASSOS — 1.4.0
+A tela Configurar reúne: seu negócio, seu público, inteligência artificial, Instagram, mensagens e testar e ligar. Cada passo mostra se está pronto.
+A busca usa os tipos de empresa escritos em Seu público. A lista fixa anterior só vale quando esse campo está vazio. A conferência do perfil também reconhece esse público e continua exigindo a cidade no perfil.
+Ligar modo real substitui a edição manual de APP_MODE e ALLOW_LIVE_SENDS no .env. O botão exige os passos anteriores prontos e uma confirmação. A prospecção fica pausada até você tocar em Iniciar prospecção. Limite diário, intervalos, não contato e parada por resposta não mudam.

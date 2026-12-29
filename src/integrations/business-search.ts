@@ -26,8 +26,8 @@ export function instagramHandle(url: string) {
     return parts[0].toLowerCase();
   } catch {return null;}
 }
-export function companyHandleMatchesName(handle:string,name:string) {
-  const ignored=new Set(['loja','lojas','moveis','decoracao','empresa','imobiliaria','clinica','auto','pecas','unidade','patos','minas','centro','brasil','ltda','comercio','servicos']);
+export function companyHandleMatchesName(handle:string,name:string,region=getBusiness().GEOGRAPHY) {
+  const ignored=new Set(['loja','lojas','moveis','decoracao','empresa','imobiliaria','clinica','auto','pecas','unidade','patos','minas','centro','brasil','ltda','comercio','servicos',...normalizeText(region.split(',')[0]).split(/[^a-z0-9]+/)]);
   const brand=normalizeText(name).split(/[^a-z0-9]+/).filter(word=>word.length>=3&&!ignored.has(word));
   const profile=normalizeText(handle).replace(/[^a-z0-9]/g,'');
   return brand.some(word=>profile.includes(word));

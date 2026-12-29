@@ -11,6 +11,11 @@ import { rampedDailyLimit } from '../lib/send-policy';
 import {queueAutomaticWebhook} from './outbound-webhook';
 
 export const captureSegments=['lojas de roupas e calçados','clínicas odontológicas e de estética','imobiliárias','lojas de móveis e decoração','oficinas e lojas de autopeças','academias','lojas de materiais de construção','pet shops e clínicas veterinárias'];
+// The customer's own audience always wins. The fixed list is only a starting point for an empty profile.
+export function activeSegments(business=getBusiness()) {
+  const own=[...new Set(business.ICP_SEGMENTS.map(value=>value.trim().slice(0,120)).filter(Boolean))];
+  return own.length?own:captureSegments;
+}
 export const captureEnabled=()=>setting('capture_enabled')?setting('capture_enabled')==='true':env.CAPTURE_ENABLED==='true';
 export const autoContactEnabled=()=>setting('capture_auto_contact')?setting('capture_auto_contact')==='true':env.CAPTURE_AUTO_CONTACT==='true';
 export function localDay(value:string|Date) {return new Intl.DateTimeFormat('en-CA',{timeZone:env.OPERATING_TIMEZONE}).format(new Date(value));}
@@ -28,7 +33,7 @@ export function importedToday() {
 }
 export function captureStatus() {
   const runs=(sqlite.prepare('SELECT * FROM discovery_runs ORDER BY created_at DESC LIMIT 20').all() as DiscoveryRun[]).map(run=>({...run,queued:(sqlite.prepare("SELECT COUNT(DISTINCT jobs.lead_id) AS count FROM jobs JOIN lead_sources ON lead_sources.lead_id=jobs.lead_id WHERE lead_sources.run_id=? AND jobs.idempotency_key='first:' || jobs.lead_id").get(run.id) as {count:number}).count}));
-  return {enabled:captureEnabled(),autoContact:autoContactEnabled(),intervalHours:env.CAPTURE_INTERVAL_HOURS,batchSize:env.CAPTURE_BATCH_SIZE,dailyLeadLimit:env.CAPTURE_MAX_NEW_LEADS_PER_DAY,importedToday:importedToday(),contactLimit:contactLimit(),nextRun:setting('capture_next_at'),requested:setting('capture_requested')==='true',runs,sources:sqlite.prepare("SELECT * FROM lead_sources WHERE verification_note NOT LIKE 'Descartado:%' ORDER BY created_at DESC LIMIT 100").all() as LeadSource[]};
+  return {enabled:captureEnabled(),autoContact:autoContactEnabled(),intervalHours:env.CAPTURE_INTERVAL_HOURS,batchSize:env.CAPTURE_BATCH_SIZE,dailyLeadLimit:env.CAPTURE_MAX_NEW_LEADS_PER_DAY,importedToday:importedToday(),contactLimit:contactLimit(),segments:activeSegments(),nextRun:setting('capture_next_at'),requested:setting('capture_requested')==='true',runs,sources:sqlite.prepare("SELECT * FROM lead_sources WHERE verification_note NOT LIKE 'Descartado:%' ORDER BY created_at DESC LIMIT 100").all() as LeadSource[]};
 }
 export type DiscoveryRun={id:string;query:string;segment:string;status:string;found:number;added:number;queued:number;error:string|null;created_at:string;finished_at:string|null;sources_json:string;search_cost:number;candidates_json:string;rejection_notes:string;phase:string};
 export type LeadSource={lead_id:string;run_id:string;source_url:string;locality_evidence:string;business_evidence:string;verified:number;verification_note:string;created_at:string;address:string;latitude:number|null;longitude:number|null;geocode_note:string;address_source_url:string};
@@ -36,14 +41,15 @@ export async function verifyDiscoveredLead(id:string, inspect=inspectBusinessPro
   const source=sqlite.prepare('SELECT * FROM lead_sources WHERE lead_id=?').get(id) as LeadSource|undefined;
   const lead=listLeads().find(item=>item.id===id);
   if(!source || !lead || lead.mode!=='live' || blocked(lead.handle)) throw new Error('Selecione um perfil encontrado e permitido para contato.');
-  const result=await inspect(lead.handle,getBusiness().GEOGRAPHY.split(',')[0].trim());
+  const business=getBusiness();
+  const result=await inspect(lead.handle,business.GEOGRAPHY.split(',')[0].trim(),[...business.ICP_SEGMENTS,...business.ICP_KEYWORDS,lead.niche]);
   sqlite.prepare('UPDATE lead_sources SET verified=?,verification_note=? WHERE lead_id=?').run(Number(result.verified),result.note,id);
   let address=result.address || source.address;
   if(result.verified && !address && inspect===inspectBusinessProfile) {
     try {const located=await findWebsiteAddress(source.source_url,getBusiness().GEOGRAPHY.split(',')[0].trim());address=located.address;if(address) sqlite.prepare('UPDATE lead_sources SET address_source_url=? WHERE lead_id=?').run(located.sourceUrl,id);} catch { /* Missing address never invents a map position. */ }
   }
   if(result.verified && address) {
-    const location=await geocodeAddress(address,getBusiness().GEOGRAPHY.split(',')[0].trim());
+    const location=await geocodeAddress(address,business.GEOGRAPHY);
     sqlite.prepare('UPDATE lead_sources SET address=?,latitude=?,longitude=?,geocode_note=? WHERE lead_id=?').run(address,location?.latitude || null,location?.longitude || null,location?.note || 'Endereço encontrado, mas ponto no mapa ainda não confirmado.',id);
   }
   if(lead.channel==='browser_contact_pending') patchLead(id,{nextAction:result.verified?'Perfil local conferido; pronto para abordagem de qualificação':result.note});
@@ -101,8 +107,9 @@ export async function runCapture(options:{search?:typeof searchBusinesses;inspec
   if(limit<=0) {setSetting('capture_next_at',nextCaptureAt());setSetting('capture_requested','false');return null;}
   const city=getBusiness().GEOGRAPHY.split(',')[0].trim();
   if(!city) throw new Error('Defina a cidade prioritária.');
-  const index=Number(setting('capture_segment_index') || 0)%captureSegments.length;
-  const segment=captureSegments[index];
+  const segments=activeSegments();
+  const index=Number(setting('capture_segment_index') || 0)%segments.length;
+  const segment=segments[index];
   const id=randomUUID();
   const claimed=sqlite.transaction(()=>{
     if(sqlite.prepare("SELECT id FROM discovery_runs WHERE status='processing'").get()) return false;

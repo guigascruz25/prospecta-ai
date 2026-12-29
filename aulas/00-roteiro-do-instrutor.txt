@@ -1,5 +1,5 @@
 Prospecta AI — da instalação à primeira reunião
-Materiais para gravação · Windows · sistema 1.2.2 · revisão 23/10/2026
+Materiais para gravação · Windows · sistema 1.4.0 · revisão 29/12/2026
 
 O parceiro abre a pasta e cola o prompt mestre. O assistente instala, abre as páginas, reutiliza ou cria os recursos autorizados e configura as integrações. O parceiro fornece dados, senhas/códigos e aprovações. A sessão precisa de execução local e controle de navegador; o procedimento verifica isso antes de prometer execução visual.
 
@@ -37,7 +37,7 @@ ABERTURA
 Nesta aula vamos separar a marca Prospecta AI da empresa e da solução que o parceiro vende.
 
 GRAVAÇÃO DE TELA
-1. Abra Meu negócio: Prospecta AI é a ferramenta; Nome da solução vendida é a oferta do parceiro.
+1. Abra Configurar, passos 1 e 2 (os campos completos ficam em Mais opções, Meu negócio): Prospecta AI é a ferramenta; Nome da solução vendida é a oferta do parceiro.
 2. Preencha responsável, empresa, cidade, público, problema resolvido e link de atendimento.
 3. Separe fatos comprovados de promessas que ainda não podem ser usadas.
 4. Defina o que qualifica um lead e se a apresentação será online, presencial ou ambos.
@@ -144,7 +144,7 @@ GRAVAÇÃO DE TELA
 2. Confira @, fonte, cidade, aderência, histórico e lista de não contato.
 3. Mostre o destinatário técnico do piloto e o texto antes de qualquer envio real.
 4. Depois do piloto, escolha o lote e os limites. Explique que cinco é o padrão inicial local, não garantia de segurança nem limite oficial do Instagram.
-5. Libere modo real somente após os diagnósticos; ative abordagens e follow-ups conforme a autorização do parceiro.
+5. Abra Configurar, passo 6: teste a demonstração e, com os passos anteriores prontos, toque em Ligar modo real e depois em Iniciar prospecção; ative abordagens e follow-ups conforme a autorização do parceiro.
 6. Acompanhe na fila a diferença entre pendente, enviado e resultado incerto. Demonstre Pausar fila.
 
 EXERCÍCIO

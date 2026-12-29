@@ -488,3 +488,25 @@ test('approved research opening reaches the sender and survives interval deferra
     assert.equal((sqlite.prepare('SELECT text,status FROM messages WHERE lead_id=?').get(lead.id) as {text:string;status:string}).status,'sent');
   } finally {Object.assign(env,previous);crm.setSetting('last_browser_send','');}
 });
+const {activeSegments,captureSegments}=await import('../src/features/discovery');
+const {splitRegion}=await import('../src/integrations/geocoding');
+const {getBusiness:currentBusiness}=await import('../src/lib/config');
+test('discovery searches the audience the customer wrote and only falls back when it is empty',()=>{
+  const business=currentBusiness();
+  assert.deepEqual(activeSegments({...business,ICP_SEGMENTS:[' Barbearias ','Escritórios de advocacia','Barbearias','']}),['Barbearias','Escritórios de advocacia']);
+  assert.deepEqual(activeSegments({...business,ICP_SEGMENTS:[]}),captureSegments);
+});
+test('profile check accepts the chosen audience, still requires the city and ignores generic words',()=>{
+  for(const bio of ['Barbearia do Zé · Uberlândia','Advocacia Silva · Uberlândia','Salão de beleza em Uberlândia','Escritório de contabilidade · Uberlândia','Buffet infantil Uberlândia']) assert.equal(profileEvidence(bio,'Uberlândia').verified,true,bio);
+  assert.equal(profileEvidence('Aulas de surfe em Uberlândia','Uberlândia').verified,false);
+  assert.equal(profileEvidence('Aula de surfe em Uberlândia','Uberlândia',['Instrutores de surfe']).verified,true);
+  assert.equal(profileEvidence('Barbearia do Zé · Uberaba','Uberlândia',['Barbearias']).verified,false);
+  assert.equal(profileEvidence('Vida em Uberlândia, minha cidade','Uberlândia',['Pequenos negócios de Uberlândia']).verified,false);
+});
+test('addresses can be placed in any configured Brazilian city, never in a namesake of another state',()=>{
+  assert.deepEqual(splitRegion('Uberlândia, MG'),{city:'Uberlândia',state:'minas gerais'});
+  const result=(state:string,lat:number,lon:number)=>({features:[{geometry:{coordinates:[lon,lat]},properties:{city:'Uberlândia',state,street:'Rua Santos Dumont',countrycode:'BR',osm_key:'highway'}}]});
+  assert.ok(locationFromResult(result('Minas Gerais',-18.91,-48.27),'Rua Santos Dumont, 10','Uberlândia','minas gerais'));
+  assert.equal(locationFromResult(result('Bahia',-12.9,-38.5),'Rua Santos Dumont, 10','Uberlândia','minas gerais'),null);
+  assert.equal(locationFromResult(result('Minas Gerais',48.8,2.3),'Rua Santos Dumont, 10','Uberlândia','minas gerais'),null);
+});

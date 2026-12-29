@@ -97,7 +97,7 @@ export function receiveInbound(id: string, externalId: string, text: string, tim
       patchLead(id, { lastInboundAt: timestamp });
       return true;
     }
-    patchLead(id, { channel: 'api_eligible', stage: 'replied', lastInboundAt: timestamp, nextAction: 'Interpretar e responder pela API' });
+    patchLead(id, { channel: 'api_eligible', stage: 'replied', lastInboundAt: timestamp, nextAction: 'Ler e responder a mensagem' });
     sqlite.prepare("UPDATE jobs SET status='cancelled' WHERE lead_id=? AND kind IN ('first_contact','follow_up','reply') AND status='pending'").run(id);
     enqueue(id,'reply',`reply:${externalId}`,{ inboundId: externalId });
     return true;

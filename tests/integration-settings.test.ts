@@ -56,3 +56,11 @@ test('automatic export is opt-in, queues only future supplied IDs, and respects 
   env.OUTBOUND_WEBHOOK_AUTO_EXPORT='false';await processAutomaticWebhooks();assert.equal((sqlite.prepare('SELECT status FROM outbound_webhook_deliveries WHERE lead_id=?').get(id) as {status:string}).status,'pending');
   const blockedId=lead();const handle=(sqlite.prepare('SELECT handle FROM leads WHERE id=?').get(blockedId) as {handle:string}).handle;sqlite.prepare('INSERT INTO do_not_contact VALUES (?,?,?)').run(handle,'Pedido de parada',new Date().toISOString());await assert.rejects(()=>deliverWebhook(blockedId,async()=>({status:200})),/não receber/);
 });
+const {saveOperationMode}=await import('../src/features/integration-settings');
+test('operation mode changes only its two flags and can be turned off again',()=>fixture(root=>{
+  const target=path.join(root,'.env');writeFileSync(target,'# Keep comment\nOPENAI_API_KEY=private-fixture\nAPP_MODE=simulation\nALLOW_LIVE_SENDS=false\nMAX_DMS_PER_DAY=5\n');
+  saveOperationMode(true,root);let values=parse(readFileSync(target,'utf8'));
+  assert.equal(values.APP_MODE,'live');assert.equal(values.ALLOW_LIVE_SENDS,'true');assert.equal(values.OPENAI_API_KEY,'private-fixture');assert.equal(values.MAX_DMS_PER_DAY,'5');
+  saveOperationMode(false,root);values=parse(readFileSync(target,'utf8'));
+  assert.equal(values.APP_MODE,'simulation');assert.equal(values.ALLOW_LIVE_SENDS,'false');
+}));

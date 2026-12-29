@@ -20,12 +20,12 @@ const groups:{id:IntegrationSection;title:string;description:string;fields:Field
     {key:'INSTAGRAM_PAGE_ACCESS_TOKEN',label:'Token de acesso do Instagram',type:'password'},
     {key:'INSTAGRAM_BUSINESS_ACCOUNT_ID',label:'ID da conta Instagram'},
     {key:'INSTAGRAM_SCOPED_ACCOUNT_ID',label:'ID de conta com escopo (opcional)'},
-    {key:'INSTAGRAM_GRAPH_VERSION',label:'Versão Graph',hint:'Formato vXX.X, conforme sua integração.'},
+    {key:'INSTAGRAM_GRAPH_VERSION',label:'Versão da API da Meta',hint:'Aparece no painel da Meta, no formato vXX.X.'},
     {key:'INSTAGRAM_INBOUND_MODE',label:'Receber respostas por',options:[['polling','Consulta periódica (polling)'],['webhook','Webhook oficial da Meta']]},
     {key:'INSTAGRAM_POLL_INTERVAL_SECONDS',label:'Intervalo de consulta (segundos)',type:'number'},
     {key:'INSTAGRAM_APP_SECRET',label:'App Secret da Meta',type:'password',hint:'Necessário para receber webhook assinado.'},
     {key:'INSTAGRAM_WEBHOOK_VERIFY_TOKEN',label:'Token de verificação do webhook Meta',type:'password'}]},
-  {id:'chrome',title:'Chrome dedicado',description:'Endereço local do navegador usado pela operação.',fields:[{key:'CHROME_CDP_URL',label:'Endereço CDP',hint:'Exemplo: http://127.0.0.1:9222. O navegador precisa estar aberto com esse perfil.'}]},
+  {id:'chrome',title:'Chrome dedicado',description:'Endereço local do navegador usado pela operação.',fields:[{key:'CHROME_CDP_URL',label:'Endereço local do Chrome',hint:'Já vem preenchido. Abra o arquivo Conectar-Instagram na pasta do sistema e entre na sua conta.'}]},
   {id:'webhook',title:'Enviar dados por webhook',description:'Conecte Vendus, n8n, Make ou outro CRM que receba JSON por HTTPS.',fields:[
     {key:'OUTBOUND_WEBHOOK_LABEL',label:'Nome da plataforma'},
     {key:'OUTBOUND_WEBHOOK_URL',label:'URL do webhook de destino',type:'password',hint:'Cole a URL HTTPS fornecida pela plataforma. O endereço salvo não é devolvido ao navegador.'},
@@ -80,7 +80,7 @@ function OpenAIFields({settings,fields}:{settings:Settings;fields:FieldSpec[]}){
     <details className="integration-advanced"><summary><span>Ajustes avançados de custos<small>Preços de referência e busca na web</small></span><Chevron/></summary><div className="integration-fields">{fields.slice(4,6).map((field,index)=><div className="field integration-field" key={field.key}><label htmlFor={field.key}>{field.label}</label><input id={field.key} name={field.key} type="number" min="0" step="any" value={index===0?prices.input:prices.output} onChange={event=>setPrices(previous=>({...previous,[index===0?'input':'output']:event.target.value}))}/></div>)}<IntegrationField field={fields[6]} settings={settings}/></div><p className="integration-help">A estimativa local usa um par de preços para os dois modelos. Ao escolher duas sugestões diferentes, usamos a maior tarifa de cada tipo. Para IDs personalizados, confira os valores. Referência: 28/10/2026; a cobrança real depende do uso e da tabela do provedor.</p></details>
   </>;
 }
-export function IntegrationsPanel({data,onRefresh}:{data:Snapshot;onRefresh:()=>Promise<void>}){
+export function IntegrationsPanel({data,onRefresh,only}:{data:Snapshot;onRefresh:()=>Promise<void>;only?:IntegrationSection[]}){
   const [settings,setSettings]=useState<Settings|null>(null);
   const [busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
   const [revision,setRevision]=useState(0),[selected,setSelected]=useState(''),[preview,setPreview]=useState('');
@@ -94,7 +94,7 @@ export function IntegrationsPanel({data,onRefresh}:{data:Snapshot;onRefresh:()=>
       for(const field of group.fields){const value=String(form.get(field.key)||'');if(field.type!=='password'||value)values[field.key]=value;if(form.has(`clear:${field.key}`))clearSecrets.push(field.key);}
       if(group.id==='webhook')for(const key of ['OUTBOUND_WEBHOOK_ENABLED','OUTBOUND_WEBHOOK_AUTO_EXPORT','OUTBOUND_WEBHOOK_RESEARCH_ONLY_CONFIRMED'])values[key]=String(form.has(key));
       await request({action:'save',section:group.id,values,clearSecrets});await load();setRevision(value=>value+1);await onRefresh();
-      setNotice('Configuração salva. O painel e o worker usam os novos valores sem reiniciar. A fila mantém seu estado atual.');
+      setNotice('Configuração salva. Já está valendo, sem reiniciar.');
     }catch(failure){setError(failure instanceof Error?failure.message:'Não foi possível salvar.');}finally{setBusy(false);}
   }
   async function webhookAction(action:'preview'|'test'|'send'){
@@ -111,6 +111,8 @@ export function IntegrationsPanel({data,onRefresh}:{data:Snapshot;onRefresh:()=>
     if(id==='chrome')return {label:data.browserConnected?'Conectado':'Sem conexão',tone:data.browserConnected?'positive':'neutral'};
     return {label:settings?.values.OUTBOUND_WEBHOOK_ENABLED==='true'?'Habilitado':'Desligado',tone:settings?.values.OUTBOUND_WEBHOOK_ENABLED==='true'?'positive':'neutral'};
   }
+  const values=settings?.values||{},configured=settings?.configured||{};
+  const instagramMissing=[!configured.INSTAGRAM_PAGE_ACCESS_TOKEN&&'token de acesso',!values.INSTAGRAM_BUSINESS_ACCOUNT_ID&&'ID da conta',!values.INSTAGRAM_GRAPH_VERSION&&'versão da API',values.INSTAGRAM_INBOUND_MODE==='webhook'&&!(configured.INSTAGRAM_APP_SECRET&&configured.INSTAGRAM_WEBHOOK_VERIFY_TOKEN)&&'App Secret e token do webhook (ou escolha consulta periódica na configuração avançada)'].filter(Boolean) as string[];
   const webhookTools=settings&&<div className="webhook-tools">
     <details className="integration-advanced"><summary><span>Testar e enviar dados<small>Prévia do JSON, teste fictício e envio de um lead</small></span><Chevron/></summary><div className="webhook-export">
       <p>Envie empresa, Instagram, cidade, contexto, fontes pesquisadas e próximo passo.</p>
@@ -121,18 +123,19 @@ export function IntegrationsPanel({data,onRefresh}:{data:Snapshot;onRefresh:()=>
     <details className="integration-advanced"><summary><span>Histórico de entregas<small>{settings.deliveries.length?`${settings.deliveries.length} entregas recentes`:'Nenhuma entrega por este painel'}</small></span><Chevron/></summary><div className="webhook-history">{settings.deliveries.length?<ul>{settings.deliveries.map(item=><li key={item.id}><span>{item.kind==='test'?'Teste fictício':item.lead_name||'Lead'}</span><strong>{statuses[item.status]||item.status}{item.http_status?` · ${item.http_status}`:''}</strong><small>{new Date(item.created_at).toLocaleString('pt-BR')}</small></li>)}</ul>:<p>Nenhuma entrega por este painel.</p>}</div></details>
   </div>;
   return <>
-    <div className="page-heading"><div><p className="eyebrow">CONECTE SUA OPERAÇÃO</p><h1>Integrações</h1><p>Suas conexões, em um só lugar. Clique para configurar.</p></div><button className="button" disabled={busy} onClick={()=>void Promise.all([load(),onRefresh()]).catch(()=>setError('Não foi possível atualizar o diagnóstico.'))}>Atualizar diagnóstico</button></div>
+    {!only&&<div className="page-heading"><div><h1>Integrações</h1><p>Suas conexões, em um só lugar. Clique para configurar.</p></div><button className="button" disabled={busy} onClick={()=>void Promise.all([load(),onRefresh()]).catch(()=>setError('Não foi possível atualizar o diagnóstico.'))}>Atualizar diagnóstico</button></div>}
     {error&&<div role="alert" className="alert error">{error}</div>}{notice&&<div role="status" className="alert success">{notice}</div>}
-    <div className="integrations-intro"><span className="integrations-intro-dot"/><p>Configure no seu ritmo.<span> As credenciais ficam salvas neste computador.</span></p><span className="integration-private">CONEXÕES DA SUA OPERAÇÃO</span></div>
-    {!settings?<section className="panel integration-form">Carregando configurações…</section>:<div className="integration-editor-grid">{groups.map(group=>{
+    {!only&&<div className="integrations-intro"><span className="integrations-intro-dot"/><p>Configure no seu ritmo.<span> As credenciais ficam salvas neste computador.</span></p><span className="integration-private">CONEXÕES DA SUA OPERAÇÃO</span></div>}
+    {!settings?<section className="panel integration-form">Carregando configurações…</section>:<div className="integration-editor-grid">{groups.filter(group=>!only||only.includes(group.id)).map(group=>{
       const status=connectionStatus(group.id);
-      const advanced=group.id==='instagram'?group.fields.filter(field=>!['INSTAGRAM_PAGE_ACCESS_TOKEN','INSTAGRAM_BUSINESS_ACCOUNT_ID'].includes(field.key)):group.id==='webhook'?group.fields.slice(2):[];
-      const basic=group.id==='instagram'?group.fields.slice(0,2):group.id==='webhook'?group.fields.slice(0,2):group.fields;
-      return <details key={group.id} className={`panel integration-card integration-card-${group.id}`} name="integration-connection">
+      const advanced=group.id==='instagram'?group.fields.filter(field=>!['INSTAGRAM_PAGE_ACCESS_TOKEN','INSTAGRAM_BUSINESS_ACCOUNT_ID','INSTAGRAM_GRAPH_VERSION'].includes(field.key)):group.id==='webhook'?group.fields.slice(2):[];
+      const basic=group.id==='instagram'?group.fields.filter(field=>['INSTAGRAM_PAGE_ACCESS_TOKEN','INSTAGRAM_BUSINESS_ACCOUNT_ID','INSTAGRAM_GRAPH_VERSION'].includes(field.key)):group.id==='webhook'?group.fields.slice(0,2):group.fields;
+      return <details key={group.id} className={`panel integration-card integration-card-${group.id}`} name="integration-connection" open={only&&group.id===only[0]?true:undefined}>
         <summary className="integration-card-summary"><IntegrationIcon id={group.id}/><div className="integration-card-title"><h2>{group.id==='instagram'?'Instagram':group.id==='webhook'?'Webhook e CRM':group.title}</h2><p>{group.id==='openai'?'Inteligência, modelos e orçamento':group.id==='instagram'?'Mensagens pela API oficial da Meta':group.id==='chrome'?'Seu navegador de prospecção':'Leads no Vendus e em outras plataformas'}</p></div><div className="integration-card-trailing"><span className={`tag ${status.tone}`}>{status.label}</span><span className="integration-configure">Configurar</span></div><Chevron/></summary>
         <div className="integration-card-body">
           <form key={`${group.id}:${revision}`} className="integration-form" onSubmit={event=>void save(event,group)}>
             <p className="integration-description">{group.description}</p>
+            {group.id==='instagram'&&instagramMissing.length>0&&<p className="setup-preview missing">Para ficar pronto, falta: <strong>{instagramMissing.join(', ')}</strong>.</p>}
             {group.id==='openai'?<OpenAIFields settings={settings} fields={group.fields}/>:<>
               <div className="integration-fields">{basic.map(field=><IntegrationField key={field.key} field={field} settings={settings}/>)}</div>
               {!!advanced.length&&<details className="integration-advanced"><summary><span>{group.id==='instagram'?'Configuração avançada da Meta':'Autenticação do webhook'}<small>{group.id==='instagram'?'Recebimento, versão da API e credenciais adicionais':'Opcional · cabeçalho e token de acesso'}</small></span><Chevron/></summary><div className="integration-fields">{advanced.map(field=><IntegrationField key={field.key} field={field} settings={settings}/>)}</div>{group.id==='instagram'&&<p className="integration-help">Webhook de entrada da Meta: <code>/api/webhooks/instagram</code>. Essa conexão é diferente da saída de dados para o CRM.</p>}</details>}
@@ -144,12 +147,12 @@ export function IntegrationsPanel({data,onRefresh}:{data:Snapshot;onRefresh:()=>
               <label className="integration-check"><input type="checkbox" name="OUTBOUND_WEBHOOK_AUTO_EXPORT" defaultChecked={settings.values.OUTBOUND_WEBHOOK_AUTO_EXPORT==='true'}/><span>Enviar novas captações automaticamente<small>Vale para novos leads após ativar e respeita a pausa da fila.</small></span></label>
               <p>Leads antigos são enviados individualmente em “Testar e enviar dados”. Confira também as automações da plataforma de destino.</p>
             </div>}
-            <div className="integration-save"><span>Alterações só são aplicadas ao salvar.</span><button disabled={busy} className="button primary" type="submit">{busy?'Salvando…':`Salvar ${group.id==='webhook'?'webhook':group.title}`}</button></div>
+            <div className="integration-save"><span>Alterações só são aplicadas ao salvar.</span><button disabled={busy} className="button primary" type="submit">{busy?'Salvando…':`Salvar ${group.id==='webhook'?'webhook':group.id==='instagram'?'Instagram':group.title}`}</button></div>
           </form>
           {group.id==='webhook'&&webhookTools}
         </div>
       </details>;
     })}</div>}
-    <div className="integration-operation-note"><span className={`integration-state-dot ${data.paused?'is-paused':''}`}/><p><strong>{data.paused?'Prospecção pausada':'Prospecção em execução'}</strong><span>Salvar uma conexão mantém o estado da fila. Configuração preenchida não confirma acesso ao provedor.</span></p></div>
+    {!only&&<div className="integration-operation-note"><span className={`integration-state-dot ${data.paused?'is-paused':''}`}/><p><strong>{data.paused?'Prospecção pausada':'Prospecção em execução'}</strong><span>Salvar uma conexão mantém o estado da fila. Configuração preenchida não confirma acesso ao provedor.</span></p></div>}
   </>;
 }

@@ -1,8 +1,9 @@
 import { NextResponse } from 'next/server';
 import { z } from 'zod';
 import { demo, addLead, setStage, optOut, pause, setSetting, event, requestContact, receiveInbound, getLead, patchLead } from '../../../features/crm';
-import { saveBusiness, readiness, env } from '../../../lib/config';
-import { sendBrowserMessage } from '../../../integrations/browser';
+import { saveBusiness, readiness, env, reloadIntegrationEnv } from '../../../lib/config';
+import { saveOperationMode } from '../../../features/integration-settings';
+import { sendBrowserMessage, browserStatus } from '../../../integrations/browser';
 import { verifyDiscoveredLead, queueVerifiedProspects } from '../../../features/discovery';
 import {existsSync} from 'node:fs';
 
@@ -18,6 +19,7 @@ const actionSchema = z.discriminatedUnion('action', [
   z.object({action:z.literal('dryRun'),id:z.string().uuid()}),
   z.object({action:z.literal('captureSettings'),enabled:z.boolean(),autoContact:z.boolean()}),
   z.object({action:z.literal('captureNow')}),
+  z.object({action:z.literal('operationMode'),live:z.boolean(),confirm:z.literal(true)}),
   z.object({action:z.literal('followUpSettings'),enabled:z.boolean()}),
   z.object({action:z.literal('verifyCompany'),id:z.string().uuid()})
 ]);
@@ -30,12 +32,24 @@ export async function POST(request: Request) {
   try {
     const value = actionSchema.parse(JSON.parse(body));
     if(existsSync('updates/maintenance.json')&&value.action!=='pause')return NextResponse.json({error:'Atualização em andamento. Aguarde a conclusão antes de alterar a operação.'},{status:423});
+    if(existsSync('.env'))reloadIntegrationEnv();
     switch (value.action) {
       case 'demo': demo(); break;
       case 'pause': pause('Pausado pelo operador.'); break;
       case 'resume':
         if (env.APP_MODE === 'live' && !Object.values(readiness()).every(Boolean)) throw new Error('Configure as integrações antes de iniciar a operação real.');
         setSetting('paused','false'); setSetting('pause_reason',''); event(null,'system_resumed','Operação retomada pelo operador.'); break;
+      case 'operationMode': {
+        if(value.live) {
+          const ready=readiness();
+          const missing=[!ready.business&&'Seu negócio',!ready.openai&&'Inteligência artificial',!ready.meta&&'Instagram',!await browserStatus()&&'Chrome da prospecção'].filter(Boolean);
+          if(missing.length) throw new Error(`Antes de ligar, conclua: ${missing.join(', ')}.`);
+        }
+        // The queue always waits for a second, separate decision after the mode changes.
+        pause(value.live?'Modo real ligado. Confira tudo e toque em Iniciar prospecção.':'Modo de simulação. Nenhuma mensagem é enviada.');
+        saveOperationMode(value.live);
+        event(null,'operation_mode_changed',value.live?'Modo real ligado pelo operador. A fila ficou pausada.':'Modo real desligado pelo operador. A fila ficou pausada.');break;
+      }
       case 'addLead': addLead(value.lead); break;
       case 'business': saveBusiness(value.business); event(null,'business_updated','Configuração do negócio atualizada pelo operador.'); break;
       case 'stage': setStage(value.id,value.stage); break;
