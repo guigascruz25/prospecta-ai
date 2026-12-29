@@ -67,7 +67,7 @@ Arquitetura MCP: https://modelcontextprotocol.io/docs/learn/architecture
 OpenAI Responses: https://developers.openai.com/api/docs/guides/structured-outputs
 Pesquisa web OpenAI: https://developers.openai.com/api/docs/guides/tools-web-search
 Preços atuais: https://developers.openai.com/api/docs/pricing
-Meta: https://developers.facebook.com/docs/instagram-platform/instagram-api-with-instagram-login/
+Meta: https://developers.facebook.com/docs/instagram-platform/instagram-api-with-unified-login/get-started
 Consulte os fluxos e preços atuais na hora de configurar; disponibilidade depende das contas e permissões do parceiro.
 
 INTEGRAÇÕES PELO PAINEL — 1.3.1

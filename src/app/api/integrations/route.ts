@@ -3,6 +3,7 @@ import {existsSync} from 'node:fs';
 import {z} from 'zod';
 import {safeIntegrationSettings,saveIntegrationSettings,integrationSaveSchema} from '../../../features/integration-settings';
 import {deliverWebhook,webhookPayload,webhookHistory} from '../../../features/outbound-webhook';
+import {connectInstagram} from '../../../features/instagram-connect';
 import {event} from '../../../features/crm';
 export const runtime='nodejs';
 export const dynamic='force-dynamic';
@@ -13,9 +14,10 @@ export async function POST(request:Request){
   if(existsSync('updates/maintenance.json'))return NextResponse.json({error:'Atualização em andamento. Aguarde para alterar integrações.'},{status:423});
   try {
     const text=await request.text();if(Buffer.byteLength(text)>32000)return NextResponse.json({error:'Dados excedem o limite.'},{status:413});
-    const value=z.object({action:z.enum(['save','preview','test','send']),leadId:z.string().uuid().optional()}).passthrough().parse(JSON.parse(text));
+    const value=z.object({action:z.enum(['save','preview','test','send','connect-instagram']),leadId:z.string().uuid().optional()}).passthrough().parse(JSON.parse(text));
     if(value.action==='save'){const input=integrationSaveSchema.parse(value);saveIntegrationSettings(input.section,input.values,input.clearSecrets);event(null,'integration_updated',`Configuração de ${input.section} salva pelo operador.`);return NextResponse.json({ok:true});}
     safeIntegrationSettings();
+    if(value.action==='connect-instagram'){const {token}=z.object({token:z.string().max(3000).optional()}).parse(value);const result=await connectInstagram(token);event(null,'integration_updated',`Instagram @${result.username} conectado pelo operador.`);return NextResponse.json(result);}
     if(value.action==='preview')return NextResponse.json({payload:webhookPayload(value.leadId)});
     if(value.action==='send'&&!value.leadId)throw new Error('Selecione o lead antes de enviar.');
     return NextResponse.json(await deliverWebhook(value.action==='send'?value.leadId:undefined));

@@ -18,7 +18,7 @@ const envelope = z.object({ object: z.literal('instagram'), entry: z.array(z.obj
 })).optional() })) });
 export async function graph(path: string, options: RequestInit = {}) {
   if (!/^v\d+\.\d+$/.test(env.INSTAGRAM_GRAPH_VERSION)) throw new Error('Defina a versão da API da Meta no .env.');
-  const response = await fetch(`https://graph.instagram.com/${env.INSTAGRAM_GRAPH_VERSION}/${path}`, {
+  const response = await fetch(`https://graph.${env.INSTAGRAM_API_HOST === 'facebook' ? 'facebook' : 'instagram'}.com/${env.INSTAGRAM_GRAPH_VERSION}/${path}`, {
     ...options, headers: { Authorization: `Bearer ${env.INSTAGRAM_PAGE_ACCESS_TOKEN}`, 'Content-Type': 'application/json', ...options.headers }, signal: AbortSignal.timeout(15000)
   });
   if (!response.ok) throw new Error(`API da Meta retornou HTTP ${response.status}. Confira permissões e janela de atendimento.`);

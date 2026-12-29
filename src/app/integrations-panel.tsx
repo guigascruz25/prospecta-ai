@@ -16,11 +16,12 @@ const groups:{id:IntegrationSection;title:string;description:string;fields:Field
     {key:'OPENAI_INPUT_USD_PER_MILLION',label:'Preço de entrada / 1 milhão de tokens (US$)',type:'number'},
     {key:'OPENAI_OUTPUT_USD_PER_MILLION',label:'Preço de saída / 1 milhão de tokens (US$)',type:'number'},
     {key:'OPENAI_WEB_SEARCH_USD_PER_CALL',label:'Custo por chamada de busca (US$)',type:'number'}]},
-  {id:'instagram',title:'Instagram · API oficial',description:'Insira as credenciais e os IDs do seu aplicativo Meta.',fields:[
-    {key:'INSTAGRAM_PAGE_ACCESS_TOKEN',label:'Token de acesso do Instagram',type:'password'},
+  {id:'instagram',title:'Instagram · API oficial',description:'Cole o token do seu aplicativo da Meta e clique em Conectar conta.',fields:[
+    {key:'INSTAGRAM_PAGE_ACCESS_TOKEN',label:'Token de acesso do Instagram',type:'password',hint:'No painel da Meta, em Gerar tokens de acesso. Ele aparece uma vez só.'},
     {key:'INSTAGRAM_BUSINESS_ACCOUNT_ID',label:'ID da conta Instagram'},
     {key:'INSTAGRAM_SCOPED_ACCOUNT_ID',label:'ID de conta com escopo (opcional)'},
     {key:'INSTAGRAM_GRAPH_VERSION',label:'Versão da API da Meta',hint:'Aparece no painel da Meta, no formato vXX.X.'},
+    {key:'INSTAGRAM_API_HOST',label:'Tipo de conexão da Meta',options:[['facebook','Login unificado (apps novos)'],['instagram','Login do Instagram (apps antigos)']]},
     {key:'INSTAGRAM_INBOUND_MODE',label:'Receber respostas por',options:[['polling','Consulta periódica (polling)'],['webhook','Webhook oficial da Meta']]},
     {key:'INSTAGRAM_POLL_INTERVAL_SECONDS',label:'Intervalo de consulta (segundos)',type:'number'},
     {key:'INSTAGRAM_APP_SECRET',label:'App Secret da Meta',type:'password',hint:'Necessário para receber webhook assinado.'},
@@ -97,6 +98,16 @@ export function IntegrationsPanel({data,onRefresh,only}:{data:Snapshot;onRefresh
       setNotice('Configuração salva. Já está valendo, sem reiniciar.');
     }catch(failure){setError(failure instanceof Error?failure.message:'Não foi possível salvar.');}finally{setBusy(false);}
   }
+  async function connectAccount(form:HTMLFormElement|null){
+    if(!form)return;
+    const token=String(new FormData(form).get('INSTAGRAM_PAGE_ACCESS_TOKEN')||'').trim();
+    setBusy(true);setError('');setNotice('');
+    try{
+      const result=await request({action:'connect-instagram',...token?{token}:{}});
+      await load();setRevision(value=>value+1);await onRefresh();
+      setNotice(`@${result.username} conectado. O sistema já consegue ler as mensagens dessa conta.`);
+    }catch(failure){setError(failure instanceof Error?failure.message:'Não foi possível conectar.');}finally{setBusy(false);}
+  }
   async function webhookAction(action:'preview'|'test'|'send'){
     setBusy(true);setError('');setNotice('');
     try{
@@ -112,7 +123,7 @@ export function IntegrationsPanel({data,onRefresh,only}:{data:Snapshot;onRefresh
     return {label:settings?.values.OUTBOUND_WEBHOOK_ENABLED==='true'?'Habilitado':'Desligado',tone:settings?.values.OUTBOUND_WEBHOOK_ENABLED==='true'?'positive':'neutral'};
   }
   const values=settings?.values||{},configured=settings?.configured||{};
-  const instagramMissing=[!configured.INSTAGRAM_PAGE_ACCESS_TOKEN&&'token de acesso',!values.INSTAGRAM_BUSINESS_ACCOUNT_ID&&'ID da conta',!values.INSTAGRAM_GRAPH_VERSION&&'versão da API',values.INSTAGRAM_INBOUND_MODE==='webhook'&&!(configured.INSTAGRAM_APP_SECRET&&configured.INSTAGRAM_WEBHOOK_VERIFY_TOKEN)&&'App Secret e token do webhook (ou escolha consulta periódica na configuração avançada)'].filter(Boolean) as string[];
+  const instagramMissing=[!configured.INSTAGRAM_PAGE_ACCESS_TOKEN&&'colar o token e conectar a conta',configured.INSTAGRAM_PAGE_ACCESS_TOKEN&&!values.INSTAGRAM_BUSINESS_ACCOUNT_ID&&'conectar a conta',configured.INSTAGRAM_PAGE_ACCESS_TOKEN&&values.INSTAGRAM_BUSINESS_ACCOUNT_ID&&!values.INSTAGRAM_GRAPH_VERSION&&'versão da API',values.INSTAGRAM_INBOUND_MODE==='webhook'&&!(configured.INSTAGRAM_APP_SECRET&&configured.INSTAGRAM_WEBHOOK_VERIFY_TOKEN)&&'App Secret e token do webhook (ou escolha consulta periódica na configuração avançada)'].filter(Boolean) as string[];
   const webhookTools=settings&&<div className="webhook-tools">
     <details className="integration-advanced"><summary><span>Testar e enviar dados<small>Prévia do JSON, teste fictício e envio de um lead</small></span><Chevron/></summary><div className="webhook-export">
       <p>Envie empresa, Instagram, cidade, contexto, fontes pesquisadas e próximo passo.</p>
@@ -128,8 +139,8 @@ export function IntegrationsPanel({data,onRefresh,only}:{data:Snapshot;onRefresh
     {!only&&<div className="integrations-intro"><span className="integrations-intro-dot"/><p>Configure no seu ritmo.<span> As credenciais ficam salvas neste computador.</span></p><span className="integration-private">CONEXÕES DA SUA OPERAÇÃO</span></div>}
     {!settings?<section className="panel integration-form">Carregando configurações…</section>:<div className="integration-editor-grid">{groups.filter(group=>!only||only.includes(group.id)).map(group=>{
       const status=connectionStatus(group.id);
-      const advanced=group.id==='instagram'?group.fields.filter(field=>!['INSTAGRAM_PAGE_ACCESS_TOKEN','INSTAGRAM_BUSINESS_ACCOUNT_ID','INSTAGRAM_GRAPH_VERSION'].includes(field.key)):group.id==='webhook'?group.fields.slice(2):[];
-      const basic=group.id==='instagram'?group.fields.filter(field=>['INSTAGRAM_PAGE_ACCESS_TOKEN','INSTAGRAM_BUSINESS_ACCOUNT_ID','INSTAGRAM_GRAPH_VERSION'].includes(field.key)):group.id==='webhook'?group.fields.slice(0,2):group.fields;
+      const advanced=group.id==='instagram'?group.fields.filter(field=>field.key!=='INSTAGRAM_PAGE_ACCESS_TOKEN'):group.id==='webhook'?group.fields.slice(2):[];
+      const basic=group.id==='instagram'?group.fields.filter(field=>field.key==='INSTAGRAM_PAGE_ACCESS_TOKEN'):group.id==='webhook'?group.fields.slice(0,2):group.fields;
       return <details key={group.id} className={`panel integration-card integration-card-${group.id}`} name="integration-connection" open={only&&group.id===only[0]?true:undefined}>
         <summary className="integration-card-summary"><IntegrationIcon id={group.id}/><div className="integration-card-title"><h2>{group.id==='instagram'?'Instagram':group.id==='webhook'?'Webhook e CRM':group.title}</h2><p>{group.id==='openai'?'Inteligência, modelos e orçamento':group.id==='instagram'?'Mensagens pela API oficial da Meta':group.id==='chrome'?'Seu navegador de prospecção':'Leads no Vendus e em outras plataformas'}</p></div><div className="integration-card-trailing"><span className={`tag ${status.tone}`}>{status.label}</span><span className="integration-configure">Configurar</span></div><Chevron/></summary>
         <div className="integration-card-body">
@@ -138,7 +149,8 @@ export function IntegrationsPanel({data,onRefresh,only}:{data:Snapshot;onRefresh
             {group.id==='instagram'&&instagramMissing.length>0&&<p className="setup-preview missing">Para ficar pronto, falta: <strong>{instagramMissing.join(', ')}</strong>.</p>}
             {group.id==='openai'?<OpenAIFields settings={settings} fields={group.fields}/>:<>
               <div className="integration-fields">{basic.map(field=><IntegrationField key={field.key} field={field} settings={settings}/>)}</div>
-              {!!advanced.length&&<details className="integration-advanced"><summary><span>{group.id==='instagram'?'Configuração avançada da Meta':'Autenticação do webhook'}<small>{group.id==='instagram'?'Recebimento, versão da API e credenciais adicionais':'Opcional · cabeçalho e token de acesso'}</small></span><Chevron/></summary><div className="integration-fields">{advanced.map(field=><IntegrationField key={field.key} field={field} settings={settings}/>)}</div>{group.id==='instagram'&&<p className="integration-help">Webhook de entrada da Meta: <code>/api/webhooks/instagram</code>. Essa conexão é diferente da saída de dados para o CRM.</p>}</details>}
+              {group.id==='instagram'&&<div className="integration-connect"><button className="button primary" type="button" disabled={busy} onClick={event=>void connectAccount(event.currentTarget.form)}>{busy?'Conectando…':'Conectar conta'}</button><span>O sistema acha a sua conta sozinho e testa a leitura das mensagens. Nada é enviado.</span></div>}
+              {!!advanced.length&&<details className="integration-advanced"><summary><span>{group.id==='instagram'?'Configuração avançada da Meta':'Autenticação do webhook'}<small>{group.id==='instagram'?'ID da conta, versão da API e recebimento':'Opcional · cabeçalho e token de acesso'}</small></span><Chevron/></summary><div className="integration-fields">{advanced.map(field=><IntegrationField key={field.key} field={field} settings={settings}/>)}</div>{group.id==='instagram'&&<p className="integration-help">Webhook de entrada da Meta: <code>/api/webhooks/instagram</code>. Essa conexão é diferente da saída de dados para o CRM.</p>}</details>}
             </>}
             {group.id==='webhook'&&<div className="webhook-options">
               {settings.webhookHost&&<p>Destino salvo: <strong>{settings.webhookHost}</strong></p>}
@@ -147,7 +159,7 @@ export function IntegrationsPanel({data,onRefresh,only}:{data:Snapshot;onRefresh
               <label className="integration-check"><input type="checkbox" name="OUTBOUND_WEBHOOK_AUTO_EXPORT" defaultChecked={settings.values.OUTBOUND_WEBHOOK_AUTO_EXPORT==='true'}/><span>Enviar novas captações automaticamente<small>Vale para novos leads após ativar e respeita a pausa da fila.</small></span></label>
               <p>Leads antigos são enviados individualmente em “Testar e enviar dados”. Confira também as automações da plataforma de destino.</p>
             </div>}
-            <div className="integration-save"><span>Alterações só são aplicadas ao salvar.</span><button disabled={busy} className="button primary" type="submit">{busy?'Salvando…':`Salvar ${group.id==='webhook'?'webhook':group.id==='instagram'?'Instagram':group.title}`}</button></div>
+            <div className="integration-save"><span>Alterações só são aplicadas ao salvar.</span><button disabled={busy} className={`button ${group.id==='instagram'?'':'primary'}`} type="submit">{busy?'Salvando…':`Salvar ${group.id==='webhook'?'webhook':group.id==='instagram'?'Instagram':group.title}`}</button></div>
           </form>
           {group.id==='webhook'&&webhookTools}
         </div>
